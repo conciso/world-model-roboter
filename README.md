@@ -60,7 +60,7 @@ Laufzeit: ca. 30 Sekunden.
 
 ## Zweites Beispiel: Roboterarm in MuJoCo
 
-`roboterarm.py` überträgt dasselbe Prinzip auf einen simulierten Roboterarm in der Physik-Engine [MuJoCo](https://mujoco.org).
+Das Paket `roboterarm/` überträgt dasselbe Prinzip auf einen simulierten Roboterarm in der Physik-Engine [MuJoCo](https://mujoco.org).
 
 - **Die Welt:** Der Arm hat zwei Gelenke und bewegt sich in einer senkrechten Ebene gegen die Schwerkraft. Die Motoren sind nur wenig stärker als nötig.
 - **Das World Model** lernt aus 30.000 zufälligen Bewegungen die Dynamik des Arms: Trägheit, Schwerkraft und Gelenkreibung. Bekannt ist dem Agenten nur die Geometrie (Armlängen), um die Position der Hand auszurechnen.
@@ -68,9 +68,30 @@ Laufzeit: ca. 30 Sekunden.
 - **Der Vergleich:** Ein naiver Regler zieht die Hand wie an einer Feder zum Ziel. Er kennt die Schwerkraft nicht, deshalb hängt der Arm durch.
 
 ```bash
-uv run roboterarm.py              # Animation im Fenster, schreibt roboterarm.mp4 und roboterarm.png
-uv run roboterarm.py --no-show    # nur Dateien schreiben
+uv run python -m roboterarm              # Animation im Fenster, schreibt roboterarm.mp4 und roboterarm.png
+uv run python -m roboterarm --no-show    # nur Dateien schreiben
 ```
+
+Der Code ist objektorientiert aufgebaut, jede Klasse steht in einer eigenen Datei:
+
+| Datei | Klasse | Aufgabe |
+|---|---|---|
+| `kinematik.py` | `Kinematik` | Armlängen, Handposition, Jacobi-Matrix |
+| `arm.py` | `Arm` | die echte Welt: MuJoCo-Modell und Simulation |
+| `multilayerperceptron.py` | `MultiLayerPerceptron` | kleines neuronales Netz in NumPy |
+| `worldmodel.py` | `WorldModel` | lernt (Zustand, Aktion) → nächster Zustand |
+| `erkundung.py` | `Erkundung` | sammelt Beobachtungen mit zufälligen Motorbefehlen |
+| `traumvergleich.py` | `TraumVergleich` | Traum des Modells gegen echte Simulation |
+| `regler.py` | `Regler` | abstrakte Schnittstelle für Steuerungen |
+| `crossentropymethodplaner.py` | `CrossEntropyMethodPlaner` | plant im World Model (CEM + MPC) |
+| `naiverregler.py` | `NaiverRegler` | Feder-Regler ohne Modell |
+| `mission.py` | `Mission` | vier Ziele nacheinander ansteuern |
+| `szenenrenderer.py` | `SzenenRenderer` | rendert Einzelbilder mit MuJoCo |
+| `videoschreiber.py` | `VideoSchreiber` | schreibt das MP4 |
+| `auswertung.py` | `Auswertung` | Diagramme und Animation |
+| `experiment.py` | `Experiment` | führt alle Schritte nacheinander aus |
+
+Der Einstiegspunkt mit den Kommandozeilenoptionen steht in `__main__.py`.
 
 Laufzeit: ca. 40 Sekunden. Ergebnis eines Laufs:
 
