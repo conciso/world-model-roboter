@@ -30,7 +30,13 @@ Ohne uv:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install numpy matplotlib mujoco imageio-ffmpeg
+pip install -r requirements.txt
+```
+
+`requirements.txt` wird aus `uv.lock` erzeugt und enthält dieselben festen Versionen. Nach einer Änderung der Abhängigkeiten in `pyproject.toml` neu erzeugen:
+
+```bash
+uv export --no-hashes --no-dev --no-emit-project --format requirements-txt -o requirements.txt
 ```
 
 Bei aktivierter venv lassen sich die Skripte auch mit `python` statt `uv run` starten.
