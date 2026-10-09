@@ -7,8 +7,8 @@ class WorldModel:
     """Lernt: (Zustand, Aktion) -> Änderung des Zustands in 50 ms."""
 
     def __init__(self, rng):
-        self.netz = MultiLayerPerceptron([8, 128, 128, 4], rng)
-        self.x_mu = self.x_sd = self.y_mu = self.y_sd = None
+        self._netz = MultiLayerPerceptron([8, 128, 128, 4], rng)
+        self._x_mu = self._x_sd = self._y_mu = self._y_sd = None
 
     @staticmethod
     def merkmale(zustand, aktion):
@@ -19,12 +19,12 @@ class WorldModel:
     def trainieren(self, zustaende, aktionen, naechste, rng, epochen=120, batch=256, lr=2e-3):
         X = self.merkmale(zustaende, aktionen)
         Y = naechste - zustaende
-        self.x_mu, self.x_sd = X.mean(0), X.std(0) + 1e-8
-        self.y_mu, self.y_sd = Y.mean(0), Y.std(0) + 1e-8
-        Xn, Yn = (X - self.x_mu) / self.x_sd, (Y - self.y_mu) / self.y_sd
+        self._x_mu, self._x_sd = X.mean(0), X.std(0) + 1e-8
+        self._y_mu, self._y_sd = Y.mean(0), Y.std(0) + 1e-8
+        Xn, Yn = (X - self._x_mu) / self._x_sd, (Y - self._y_mu) / self._y_sd
 
         # Adam-Optimierer
-        params = self.netz.parameter()
+        params = self._netz.parameter()
         m = [np.zeros_like(p) for p in params]
         v = [np.zeros_like(p) for p in params]
         schritt = 0
@@ -32,8 +32,8 @@ class WorldModel:
             perm = rng.permutation(len(Xn))
             for start in range(0, len(Xn), batch):
                 idx = perm[start : start + batch]
-                vorhersage, akt = self.netz.forward(Xn[idx])
-                grads = self.netz.backward(akt, 2 * (vorhersage - Yn[idx]) / len(idx))
+                vorhersage, akt = self._netz.forward(Xn[idx])
+                grads = self._netz.backward(akt, 2 * (vorhersage - Yn[idx]) / len(idx))
                 schritt += 1
                 for p, g, mi, vi in zip(params, grads, m, v):
                     mi *= 0.9
@@ -42,9 +42,9 @@ class WorldModel:
                     vi += 0.001 * g * g
                     p -= lr * (mi / (1 - 0.9**schritt)) / (np.sqrt(vi / (1 - 0.999**schritt)) + 1e-8)
             if epoche % 30 == 0 or epoche == epochen - 1:
-                mse = ((self.netz.forward(Xn)[0] - Yn) ** 2).mean()
+                mse = ((self._netz.forward(Xn)[0] - Yn) ** 2).mean()
                 print(f"   Epoche {epoche:3d}  Fehler (normiert): {mse:.4f}")
 
     def vorhersage(self, zustand, aktion):
-        x = (self.merkmale(zustand, aktion) - self.x_mu) / self.x_sd
-        return zustand + self.netz.forward(x)[0] * self.y_sd + self.y_mu
+        x = (self.merkmale(zustand, aktion) - self._x_mu) / self._x_sd
+        return zustand + self._netz.forward(x)[0] * self._y_sd + self._y_mu

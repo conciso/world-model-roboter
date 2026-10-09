@@ -5,11 +5,11 @@ import numpy as np
 class SzenenRenderer:
     """Rendert ein Missionsprotokoll mit MuJoCo zu Einzelbildern."""
 
-    TRAUMFARBE = [0.1, 0.45, 1.0, 0.9]
+    _TRAUMFARBE = [0.1, 0.45, 1.0, 0.9]
 
     def __init__(self, arm, groesse=480):
-        self.arm = arm
-        self.groesse = groesse
+        self._arm = arm
+        self._groesse = groesse
 
     @staticmethod
     def _kugel(szene, pos_xz, rgba, radius=0.018):
@@ -22,15 +22,15 @@ class SzenenRenderer:
         szene.ngeom += 1
 
     def bilder(self, protokoll, mit_traum):
-        renderer = mujoco.Renderer(self.arm.model, self.groesse, self.groesse)
+        renderer = self._arm.renderer_erzeugen(self._groesse)
         bilder = []
         for s, ziel, traum in protokoll:
-            self.arm.setzen(s)
-            self.arm.ziel_setzen(ziel)
-            renderer.update_scene(self.arm.data, camera="seite")
+            self._arm.setzen(s)
+            self._arm.ziel_setzen(ziel)
+            self._arm.szene_aktualisieren(renderer)
             if mit_traum and traum is not None:
                 for p in traum[1::2]:
-                    self._kugel(renderer.scene, p, self.TRAUMFARBE)
+                    self._kugel(renderer.scene, p, self._TRAUMFARBE)
             bilder.append(renderer.render().copy())
         renderer.close()
         return bilder

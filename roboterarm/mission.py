@@ -6,25 +6,33 @@ from .kinematik import Kinematik
 class Mission:
     """Der Arm steuert nacheinander vier Ziele an, jeweils 3 Sekunden lang."""
 
-    ZIELE = [np.array(z) for z in ([0.45, 0.35], [-0.35, 0.45], [0.55, -0.15], [0.05, 0.62])]
-    SCHRITTE_PRO_ZIEL = 60
-    START = np.array([np.pi / 2, 0.0, 0.0, 0.0])  # Arm hängt senkrecht nach unten
+    _ZIELE = [np.array(z) for z in ([0.45, 0.35], [-0.35, 0.45], [0.55, -0.15], [0.05, 0.62])]
+    _SCHRITTE_PRO_ZIEL = 60
+    _START = np.array([np.pi / 2, 0.0, 0.0, 0.0])  # Arm hängt senkrecht nach unten
+
+    @staticmethod
+    def anzahl_ziele():
+        return len(Mission._ZIELE)
+
+    @staticmethod
+    def schritte_pro_ziel():
+        return Mission._SCHRITTE_PRO_ZIEL
 
     def __init__(self, arm):
-        self.arm = arm
+        self._arm = arm
 
     def ausfuehren(self, regler):
         """Liefert das Protokoll: pro Schritt (Zustand, Ziel, Traum oder None)."""
         regler.zuruecksetzen()
-        self.arm.setzen(self.START)
+        self._arm.setzen(self._START)
         protokoll = []
-        for ziel in self.ZIELE:
-            self.arm.ziel_setzen(ziel)
-            for _ in range(self.SCHRITTE_PRO_ZIEL):
-                s = self.arm.zustand()
+        for ziel in self._ZIELE:
+            self._arm.ziel_setzen(ziel)
+            for _ in range(self._SCHRITTE_PRO_ZIEL):
+                s = self._arm.zustand()
                 aktion, traum = regler.aktion(s, ziel)
                 protokoll.append((s, ziel, traum))
-                self.arm.schritt(aktion)
+                self._arm.schritt(aktion)
         return protokoll
 
     @staticmethod
