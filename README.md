@@ -14,6 +14,27 @@ Ein Gleiter fliegt in einer Box. In der Mitte dreht ein Wirbelsturm, der stärke
 4. **Planen:** Der Agent soll quer durch den Sturm ein Ziel erreichen. Vor jedem Schritt probiert er 400 Aktionsfolgen nur im Modell aus (Cross-Entropy-Method). Die erste Aktion des besten Plans führt er in der echten Welt aus, dann plant er neu (Model Predictive Control).
    Ein naiver Agent, der einfach Richtung Ziel steuert, wird dagegen vom Sturm weggetragen.
 
+## Einrichtung
+
+Benötigt wird Python 3.14 oder neuer.
+
+Mit [uv](https://docs.astral.sh/uv/) (empfohlen):
+
+```bash
+uv sync                        # legt .venv an und installiert die Versionen aus uv.lock
+source .venv/bin/activate      # optional, uv run funktioniert auch ohne
+```
+
+Ohne uv:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install numpy matplotlib mujoco imageio-ffmpeg
+```
+
+Bei aktivierter venv lassen sich die Skripte auch mit `python` statt `uv run` starten.
+
 ## Starten
 
 ```bash
@@ -21,9 +42,6 @@ uv run world_model.py             # Ausgabe + Bild-Fenster
 uv run world_model.py --animate   # zusätzlich Animation: Agent und seine geträumten Pläne
 uv run world_model.py --no-show   # nur world_model.png schreiben
 ```
-
-`uv` installiert die Abhängigkeiten automatisch. Ohne uv geht es so:
-`pip install numpy matplotlib && python world_model.py`.
 
 Laufzeit: ca. 30 Sekunden.
 
