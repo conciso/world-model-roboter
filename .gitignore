@@ -1,0 +1,25 @@
+# Virtuelle Umgebung (uv)
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Tools / Caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Generierte Ausgaben der Skripte (werden bei jedem Lauf neu geschrieben)
+roboterarm.mp4
+roboterarm.png
+world_model.png
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
