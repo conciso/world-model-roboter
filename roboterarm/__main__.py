@@ -18,8 +18,8 @@ Ablauf (wie im Hello-World-Beispiel world_model.py):
                   Vergleich: ein naiver Regler ohne Modell, der die Schwerkraft
                   nicht kennt.
 
-Start:  uv run python -m roboterarm            (Animation im Fenster + MP4 + PNG)
-        uv run python -m roboterarm --no-show  (nur Dateien schreiben)
+Start:  uv run start_roboterarm.py            (Animation im Fenster + MP4 + PNG)
+        uv run start_roboterarm.py --no-show  (nur Dateien schreiben)
 """
 
 import argparse

@@ -68,8 +68,8 @@ Das Paket `roboterarm/` überträgt dasselbe Prinzip auf einen simulierten Robot
 - **Der Vergleich:** Ein naiver Regler zieht die Hand wie an einer Feder zum Ziel. Er kennt die Schwerkraft nicht, deshalb hängt der Arm durch.
 
 ```bash
-uv run python -m roboterarm              # Animation im Fenster, schreibt roboterarm.mp4 und roboterarm.png
-uv run python -m roboterarm --no-show    # nur Dateien schreiben
+uv run start_roboterarm.py              # Animation im Fenster, schreibt roboterarm.mp4 und roboterarm.png
+uv run start_roboterarm.py --no-show    # nur Dateien schreiben
 ```
 
 Der Code ist objektorientiert aufgebaut, jede Klasse steht in einer eigenen Datei:
@@ -91,7 +91,7 @@ Der Code ist objektorientiert aufgebaut, jede Klasse steht in einer eigenen Date
 | `auswertung.py` | `Auswertung` | Diagramme und Animation |
 | `experiment.py` | `Experiment` | führt alle Schritte nacheinander aus |
 
-Der Einstiegspunkt mit den Kommandozeilenoptionen steht in `__main__.py`.
+Der Einstiegspunkt mit den Kommandozeilenoptionen steht in `__main__.py`. `start_roboterarm.py` ruft ihn auf; alternativ geht auch `uv run python -m roboterarm`.
 
 Laufzeit: ca. 40 Sekunden. Ergebnis eines Laufs:
 
