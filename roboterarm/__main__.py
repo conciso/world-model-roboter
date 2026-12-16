@@ -1,39 +1,53 @@
-"""
-World Model für einen simulierten Roboterarm (MuJoCo)
-=====================================================
-
-Ein Arm mit zwei Gelenken (Schulter, Ellbogen) bewegt sich in einer senkrechten
-Ebene, also gegen die Schwerkraft. Die Motoren sind nur wenig stärker als nötig,
-um den ausgestreckten Arm zu halten.
-
-Ablauf (wie im Hello-World-Beispiel world_model.py):
-  1. Erkunden   - zufällige Motorbefehle, MuJoCo simuliert, wir zeichnen auf
-  2. Lernen     - ein Multi-Layer Perceptron (NumPy) lernt die Dynamik:
-                  (Gelenkwinkel, Geschwindigkeiten, Motorbefehl) -> nächster Zustand
-                  Masse, Trägheit, Reibung und Schwerkraft kennt es nicht.
-  3. Träumen    - Vorstellung des Modells vs. echte Simulation
-  4. Planen     - der Arm steuert nacheinander vier Ziele an. Er plant nur im
-                  World Model (CEM + MPC). Bekannt ist ihm nur die Geometrie
-                  (Armlängen), um aus Winkeln die Handposition zu berechnen.
-                  Vergleich: ein naiver Regler ohne Modell, der die Schwerkraft
-                  nicht kennt.
-
-Start:  uv run start_roboterarm.py            (Animation im Fenster + MP4 + PNG)
-        uv run start_roboterarm.py --no-show  (nur Dateien schreiben)
-"""
-
 import argparse
+import time
 
-from .experiment import Experiment
+import numpy as np
+
+from . import auswertung, blockschaltbilder
+from .signalfluss import simulieren
+
+VIDEO = "roboterarm.mp4"
+BILD = "roboterarm.png"
+
+
+def bericht(name, verlauf):
+    ergebnisse = auswertung.versuche(verlauf)
+    for nummer, e in enumerate(ergebnisse):
+        beruehrt = "berührt" if e["beruehrt"] else "nicht berührt"
+        geliefert = "geliefert" if e["geliefert"] else "nicht geliefert"
+        print(f"   {name} Versuch {nummer + 1}: {beruehrt}, {geliefert}; "
+              f"Berührung Spitze {e['spitzenkraft']:4.2f} N, Halten {e['haltekraft']:4.2f} N; "
+              f"mit Gabel: Zinken bis {e['greifkraft']:4.2f} N, Hand bis {e['handkraft_gabel']:4.2f} N")
+    geliefert = sum(e["geliefert"] for e in ergebnisse)
+    print(f"   {name}: {geliefert} von {blockschaltbilder.VERSUCHE} Objekten geliefert")
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="roboterarm", description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(prog="roboterarm")
     parser.add_argument("--no-show", action="store_true", help="kein Fenster öffnen, nur Dateien schreiben")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
-    Experiment(seed=args.seed, zeige=not args.no_show).ausfuehren()
+    rng = np.random.default_rng(args.seed)
+
+    print("Variante A: PID-Regelung ...")
+    bsb_a = blockschaltbilder.variante_a()
+    v_a = simulieren(bsb_a)
+    bericht("A", v_a)
+
+    print("Variante B: MPC mit Weltmodell, Online-Training ...")
+    t0 = time.time()
+    bsb_b = blockschaltbilder.variante_b(rng)
+    v_b = simulieren(bsb_b)
+    print(f"   fertig in {time.time() - t0:.1f} s")
+    bericht("B", v_b)
+
+    auswertung.video_speichern([v_a, v_b], VIDEO)
+    auswertung.bild_speichern([v_a, v_b], BILD)
+
+    if not args.no_show:
+        from .gui import zeigen
+
+        zeigen([(bsb_a, v_a), (bsb_b, v_b)])
 
 
 if __name__ == "__main__":

@@ -2,69 +2,32 @@
 # requires-python = ">=3.10"
 # dependencies = ["numpy", "matplotlib"]
 # ///
-"""
-Hello World für World Models
-============================
-
-Eine kleine 2D-Welt: Ein Gleiter fliegt in einer Box. In der Mitte dreht ein
-Wirbelsturm, an den Wänden prallt der Gleiter ab, Luftreibung bremst ihn.
-
-Ablauf:
-  1. Erkunden   - Der Agent fliegt zufällig herum und sammelt Beobachtungen
-                  (Zustand, Aktion, nächster Zustand).
-  2. Lernen     - Ein kleines neuronales Netz (reines NumPy) lernt daraus die
-                  Physik der Welt: (Zustand, Aktion) -> nächster Zustand.
-                  Das ist das World Model. Die echten Formeln sieht es nie.
-  3. Träumen    - Wir lassen das Modell Flugbahnen "vorstellen" und vergleichen
-                  sie mit der echten Welt.
-  4. Planen     - Der Agent soll ein Ziel erreichen. Er probiert hunderte
-                  Aktionsfolgen ausschließlich im World Model aus (CEM-Planer),
-                  führt dann nur die erste Aktion in der echten Welt aus und
-                  plant neu (Model Predictive Control).
-
-Start:  uv run world_model.py            (Bild + Fenster)
-        uv run world_model.py --animate  (zusätzlich Animation des Planens)
-        uv run world_model.py --no-show  (nur PNG speichern)
-"""
 
 import argparse
 import time
 
 import numpy as np
 
-# ---------------------------------------------------------------------------
-# 1. Die echte Welt (dem World Model unbekannt)
-# ---------------------------------------------------------------------------
-
 DT = 0.1
 MITTE = np.array([0.5, 0.5])
-SCHUB = 0.5  # der Gleiter ist schwächer als der Sturm im Zentrum
+SCHUB = 0.5
 
 
 def wind(pos):
-    """Wirbel um die Mitte, der nach außen schnell abklingt."""
     d = pos - MITTE
     staerke = 9.0 * np.exp(-(d**2).sum(-1, keepdims=True) / 0.05)
     return staerke * np.stack([-d[..., 1], d[..., 0]], axis=-1)
 
 
 def welt_schritt(zustand, aktion):
-    """Echte Physik. zustand = (x, y, vx, vy), aktion = (ax, ay) in [-1, 1].
-    Funktioniert für einzelne Zustände und für ganze Batches."""
     p, v = zustand[..., :2], zustand[..., 2:]
     a = np.clip(aktion, -1.0, 1.0)
     v = v + DT * (SCHUB * a + wind(p) - 0.8 * v)
     p = p + DT * v
-    # Abprallen an den Wänden
     unten, oben = p < 0.0, p > 1.0
     p = np.where(unten, -p, np.where(oben, 2.0 - p, p))
     v = np.where(unten | oben, -0.8 * v, v)
     return np.concatenate([p, v], axis=-1)
-
-
-# ---------------------------------------------------------------------------
-# 2. Das World Model: ein kleines MLP in reinem NumPy
-# ---------------------------------------------------------------------------
 
 
 class MLP:
@@ -95,8 +58,6 @@ class MLP:
 
 
 class WorldModel:
-    """Lernt: (Zustand, Aktion) -> Änderung des Zustands."""
-
     def __init__(self, rng):
         self.netz = MLP([6, 128, 128, 4], rng)
 
@@ -118,7 +79,6 @@ class WorldModel:
                 vorhersage, akt = self.netz.forward(Xn[idx])
                 fehler = vorhersage - Yn[idx]
                 grads = self.netz.backward(akt, 2 * fehler / len(idx))
-                # Adam
                 schritt += 1
                 for p, g, mi, vi in zip(params, grads, m, v):
                     mi *= 0.9
@@ -133,15 +93,9 @@ class WorldModel:
                 print(f"   Epoche {epoche:3d}  Fehler (normiert): {mse:.4f}")
 
     def vorhersage(self, zustand, aktion):
-        """Ein Schritt im 'Traum'. Funktioniert für Batches."""
         x = (np.concatenate([zustand, np.clip(aktion, -1, 1)], axis=-1) - self.x_mu) / self.x_sd
         delta = self.netz.forward(x)[0] * self.y_sd + self.y_mu
         return zustand + delta
-
-
-# ---------------------------------------------------------------------------
-# 3. Daten sammeln durch zufälliges Erkunden
-# ---------------------------------------------------------------------------
 
 
 def erkunden(rng, episoden=1500, laenge=12):
@@ -150,16 +104,11 @@ def erkunden(rng, episoden=1500, laenge=12):
         s = np.concatenate([rng.uniform(0, 1, 2), rng.uniform(-1, 1, 2)])
         a = rng.uniform(-1, 1, 2)
         for _ in range(laenge):
-            a = np.clip(0.7 * a + 0.6 * rng.uniform(-1, 1, 2), -1, 1)  # etwas Trägheit
+            a = np.clip(0.7 * a + 0.6 * rng.uniform(-1, 1, 2), -1, 1)
             s2 = welt_schritt(s, a)
             S.append(s), A.append(a), S2.append(s2)
             s = s2
     return np.array(S), np.array(A), np.array(S2)
-
-
-# ---------------------------------------------------------------------------
-# 4. Planen im Traum (Cross-Entropy-Method + Model Predictive Control)
-# ---------------------------------------------------------------------------
 
 
 def planen(modell, zustand, ziel, rng, mu=None, horizont=25, kandidaten=400, runden=4, elite=40):
@@ -176,7 +125,6 @@ def planen(modell, zustand, ziel, rng, mu=None, horizont=25, kandidaten=400, run
         beste = A[np.argsort(kosten)[:elite]]
         mu, sigma = beste.mean(0), beste.std(0) + 0.05
 
-    # Den besten Plan einmal "träumen", nur für die Darstellung
     traum = [zustand]
     for t in range(horizont):
         traum.append(modell.vorhersage(traum[-1], mu[t]))
@@ -190,25 +138,19 @@ def mission(modell, start, ziel, rng, schritte=90):
     for _ in range(schritte):
         plan, traum = planen(modell, s, ziel, rng, mu)
         traeume.append(traum)
-        s = welt_schritt(s, plan[0])  # nur die erste Aktion wird echt ausgeführt
+        s = welt_schritt(s, plan[0])
         bahn.append(s)
-        mu = np.vstack([plan[1:], plan[-1:]])  # Plan für den nächsten Schritt weiterverwenden
+        mu = np.vstack([plan[1:], plan[-1:]])
     return np.array(bahn), traeume
 
 
 def naiver_flug(start, ziel, schritte=90):
-    """Vergleich ohne World Model: einfach Richtung Ziel steuern."""
     s = start.copy()
     bahn = [s]
     for _ in range(schritte):
         s = welt_schritt(s, 3.0 * (ziel - s[:2]) - 1.5 * s[2:])
         bahn.append(s)
     return np.array(bahn)
-
-
-# ---------------------------------------------------------------------------
-# Darstellung
-# ---------------------------------------------------------------------------
 
 
 def windfeld(ax):
@@ -286,9 +228,6 @@ def zeichnen(daten, vergleiche, bahn, traeume, naiv, start, ziel, zeige, animier
         plt.show()
 
 
-# ---------------------------------------------------------------------------
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--animate", action="store_true", help="Planen als Animation zeigen")
@@ -315,7 +254,7 @@ def main():
         aktionen = np.clip(rng.normal(0, 0.5, (25, 2)) + rng.uniform(-0.5, 0.5, 2), -1, 1)
         for a in aktionen:
             echt = welt_schritt(echt, a)
-            traum = modell.vorhersage(traum, a)  # das Modell füttert sich selbst
+            traum = modell.vorhersage(traum, a)
             echt_bahn.append(echt), traum_bahn.append(traum)
         echt_bahn, traum_bahn = np.array(echt_bahn), np.array(traum_bahn)
         abw = np.linalg.norm(echt_bahn[:, :2] - traum_bahn[:, :2], axis=1)

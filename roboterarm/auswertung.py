@@ -1,67 +1,99 @@
 import numpy as np
+from matplotlib.figure import Figure
 
-from .arm import Arm
-from .kinematik import Kinematik
-from .mission import Mission
+from .blockschaltbilder import F_MAX, F_MIN, FERTIG, GREIFEN, HALTETAKTE, KONTAKT, SCHRITTNAMEN, TRAGEN
+from .strecke import T_A, hand, kamera, oberflaechenabstand
+
+VARIANTEN = (
+    ("A: PID je Gelenk", "#888"),
+    ("B: MPC mit Weltmodell", "#d62728"),
+)
 
 
-class Auswertung:
-    """Zeichnet Traumvergleich und Zielabstände, optional mit Animation im Fenster."""
+def versuche(verlauf):
+    versuch = verlauf["ablauf"][:, 0]
+    schritt = verlauf["ablauf"][:, 1]
+    beruehrt = verlauf["ablauf"][:, 4]
+    geliefert = verlauf["ablauf"][:, 5]
+    ergebnisse = []
+    for nummer in np.unique(versuch):
+        im_versuch = np.flatnonzero(versuch == nummer)
+        if schritt[im_versuch[0]] == FERTIG:
+            continue
+        danach = min(im_versuch[-1] + 1, len(versuch) - 1)
+        im_kontakt = (versuch == nummer) & (schritt == KONTAKT)
+        mit_gabel = (versuch == nummer) & np.isin(schritt, (GREIFEN, TRAGEN))
+        ergebnisse.append({
+            "beruehrt": beruehrt[danach] > beruehrt[im_versuch[0]],
+            "geliefert": geliefert[danach] > geliefert[im_versuch[0]],
+            "spitzenkraft": verlauf["F_spitze"][im_kontakt].max(initial=0.0),
+            "haltekraft": verlauf["F"][im_kontakt][-HALTETAKTE:].mean() if im_kontakt.any() else 0.0,
+            "greifkraft": verlauf["F_G"][mit_gabel].max(initial=0.0),
+            "handkraft_gabel": verlauf["F_spitze"][mit_gabel].max(initial=0.0),
+        })
+    return ergebnisse
 
-    def __init__(self, zeige):
-        import matplotlib
 
-        self._zeige = zeige
-        if not zeige:
-            matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
+def kamerabild(verlauf, k):
+    punkte = ()
+    if "x_M_opt" in verlauf:
+        punkte = hand(verlauf["x_M_opt"][k][:, :2])
+    return kamera(verlauf["x"][k], verlauf["x_G"][k], verlauf["x_O"][k], verlauf["objekt"][k], punkte)
 
-        self._plt = plt
 
-    def zeichnen(self, vergleich, abst_wm, abst_naiv, datei):
-        plt = self._plt
-        fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5), layout="constrained")
-        for (echt, traum), farbe in zip(vergleich, ["#1f77b4", "#2ca02c", "#9467bd"]):
-            ax1.plot(echt[:, 0], echt[:, 1], "-", color=farbe, lw=2)
-            ax1.plot(traum[:, 0], traum[:, 1], "--", color=farbe, lw=2)
-            ax1.plot(*echt[0], "o", color=farbe)
-        ax1.add_patch(plt.Circle((0, 0), Kinematik.reichweite(), fill=False, ls=":", color="#999"))
-        ax1.plot(0, 0, "ks")
-        ax1.plot([], [], "k-", label="echte Simulation (MuJoCo)")
-        ax1.plot([], [], "k--", label="Traum des World Models")
-        ax1.set_aspect("equal"), ax1.set_xlim(-0.85, 0.85), ax1.set_ylim(-0.85, 0.85)
-        ax1.legend(loc="lower left", fontsize=8)
-        ax1.set_title("Träumen: Handbahn bei gleichen Motorbefehlen (1,5 s)")
+def bild_speichern(verlaeufe, datei):
+    fig = Figure(figsize=(13, 6), layout="constrained")
+    ax1, ax2 = fig.subplots(2, 1, sharex=True)
+    t = np.arange(len(verlaeufe[0]["F"])) * T_A
 
-        t = np.arange(len(abst_wm)) * Arm.schrittdauer()
-        ax2.plot(t, abst_wm, color="#d62728", lw=2, label="mit World Model")
-        ax2.plot(t, abst_naiv, color="#888", lw=1.5, label="naiv, ohne Modell")
-        for k in range(1, Mission.anzahl_ziele()):
-            ax2.axvline(k * Mission.schritte_pro_ziel() * Arm.schrittdauer(), color="#ccc", ls=":")
-        ax2.set_xlabel("Zeit [s]"), ax2.set_ylabel("Abstand Hand zum Ziel [m]")
-        ax2.set_title("Planen: vier Ziele nacheinander")
-        ax2.legend()
-        fig.savefig(datei, dpi=120)
-        print(f"Bild gespeichert: {datei}")
+    ax1.axhspan(F_MIN, F_MAX, color="#2ca02c", alpha=0.15, label=f"Kraftband {F_MIN}–{F_MAX} N")
+    for verlauf, (name, farbe) in zip(verlaeufe, VARIANTEN):
+        ax1.plot(t, verlauf["F"], color=farbe, lw=1.2, label=f"{name}: Hand")
+        ax1.plot(t, verlauf["F_G"].max(1), ":", color=farbe, lw=1.2, label=f"{name}: Zinken")
+    ax1.set_ylim(0, 5 * F_MAX)
+    ax1.set_ylabel("Kontaktkraft [N]")
+    ax1.legend(loc="upper right", fontsize=8)
+    ax1.set_title("Berühren, Greifen, Tragen: Kontaktkräfte und Abstand zum Objekt")
 
-    def animieren(self, bilder_wm, bilder_naiv):
-        """Öffnet die Fenster (Auswertung und Animation), falls gewünscht."""
-        if not self._zeige:
-            return
-        from matplotlib.animation import FuncAnimation
+    for verlauf, (name, farbe) in zip(verlaeufe, VARIANTEN):
+        abstand_cm = oberflaechenabstand(verlauf["q"], verlauf["x_O"][:, :2]) * 100
+        ax2.plot(t, abstand_cm, color=farbe, lw=1.2, label=name)
+    ax2.axhline(0, color="k", lw=0.8)
+    ax2.set_xlabel("Zeit [s]")
+    ax2.set_ylabel("Abstand Hand–Objekt [cm]")
+    ax2.legend(loc="upper right", fontsize=8)
 
-        plt = self._plt
-        fig2, (a1, a2) = plt.subplots(1, 2, figsize=(11, 5.8), layout="constrained")
-        b1, b2 = a1.imshow(bilder_wm[0]), a2.imshow(bilder_naiv[0])
-        for a in (a1, a2):
-            a.axis("off")
-        a1.set_title("mit World Model (blau = geträumter Plan)")
-        a2.set_title("naiv, ohne Modell")
+    fig.savefig(datei, dpi=120)
+    print(f"Bild gespeichert: {datei}")
 
-        def bild(i):
-            b1.set_data(bilder_wm[i])
-            b2.set_data(bilder_naiv[i])
-            return b1, b2
 
-        fig2._anim = FuncAnimation(fig2, bild, frames=len(bilder_wm), interval=50, repeat=True)
-        plt.show()
+def video_speichern(verlaeufe, datei):
+    import imageio_ffmpeg
+    from PIL import Image, ImageDraw, ImageFont
+
+    schrift = ImageFont.load_default(size=17)
+    schwarz, blau = (20, 20, 20), (20, 70, 200)
+    trenner = np.full((480, 8, 3), 255, np.uint8)
+    breite = len(verlaeufe) * 488 - 8
+
+    video = imageio_ffmpeg.write_frames(datei, (breite, 480), fps=1 / T_A, codec="libx264",
+                                        pix_fmt_out="yuv420p", macro_block_size=8)
+    video.send(None)
+    for k in range(len(verlaeufe[0]["F"])):
+        teile = []
+        for verlauf in verlaeufe:
+            teile += [kamerabild(verlauf, k), trenner]
+        bild = Image.fromarray(np.concatenate(teile[:-1], axis=1))
+        d = ImageDraw.Draw(bild)
+        for n, (verlauf, (name, _)) in enumerate(zip(verlaeufe, VARIANTEN)):
+            versuch, schritt, _, _, _, geliefert = verlauf["ablauf"][k]
+            links = n * 488 + 12
+            d.text((links, 8), name, fill=schwarz, font=schrift)
+            d.text((links, 30), f"F = {verlauf['F'][k]:4.2f} N", fill=schwarz, font=schrift)
+            d.text((links, 433), f"Versuch {int(versuch) + 1}: {SCHRITTNAMEN[int(schritt)]}", fill=schwarz,
+                   font=schrift)
+            d.text((links, 455), f"Geliefert: {int(geliefert)}", fill=schwarz, font=schrift)
+        d.text((500 + 200, 455), "blau = Vorhersage x_M", fill=blau, font=schrift)
+        video.send(np.asarray(bild).tobytes())
+    video.close()
+    print(f"Video gespeichert: {datei}")
